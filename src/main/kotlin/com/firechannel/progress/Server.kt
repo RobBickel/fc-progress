@@ -56,7 +56,10 @@ fun Application.module(store: ProgressStore, tokens: Tokens, order: EpisodeOrder
         }
         get("/v1/progress/series/{seriesId}/next") {
             val acct = call.account() ?: return@get
-            val eps = order.episodes(call.parameters["seriesId"]!!) ?: return@get call.problem(HttpStatusCode.NotFound, "not_found")
+            // The catalog decides the order; if it can't be reached, say so (clients open the series the plain way).
+            val eps = try { order.episodes(call.parameters["seriesId"]!!) }
+                catch (e: java.io.IOException) { return@get call.problem(HttpStatusCode.ServiceUnavailable, "catalog_unavailable") }
+                ?: return@get call.problem(HttpStatusCode.NotFound, "not_found")
             call.respond(nextEpisode(store, acct, eps) ?: return@get call.problem(HttpStatusCode.NotFound, "no_released_episodes"))
         }
     }

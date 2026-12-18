@@ -12,8 +12,13 @@ jobs:
         env: { POSTGRES_USER: progress, POSTGRES_PASSWORD: ci-only, POSTGRES_DB: progress }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U progress" --health-interval 2s --health-timeout 2s --health-retries 30
+    defaults: { run: { working-directory: fc-progress } }
     steps:
       - uses: actions/checkout@v4
+        with: { path: fc-progress }
+      # The next-episode route reads episode order from fc-catalog's read API; contract tests run against a real one.
+      - uses: actions/checkout@v4
+        with: { repository: "${{ github.repository_owner }}/fc-catalog", path: fc-catalog }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 22 }
       - uses: gradle/actions/setup-gradle@v4
@@ -23,6 +28,11 @@ jobs:
         run: ./gradlew compileKotlin compileTestKotlin
       - name: 2. Unit + integration (Postgres via Testcontainers)
         run: ./gradlew test buildFatJar
+      - name: Start fc-catalog (dev, in memory, seeded)
+        run: |
+          (cd ../fc-catalog && ./gradlew buildFatJar -q)
+          CATALOG_ENV=dev java -jar ../fc-catalog/build/libs/fc-catalog-all.jar > catalog.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf localhost:8097/health && break; sleep 1; done
       - name: Start fc-progress (fat jar, real Postgres)
         run: |
           PROGRESS_ENV=dev PROGRESS_REGISTRATIONS_PER_MINUTE=100000 PROGRESS_DB_URL=jdbc:postgresql://localhost:5432/progress \
@@ -41,7 +51,7 @@ jobs:
         run: k6 run -e DURATION=10m --summary-export reports/k6-nightly.json load/progress.js
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: reports, path: "reports/\nbuild/test-results/\nserver.log" }
+        with: { name: reports, path: "fc-progress/reports/\nfc-progress/build/test-results/\nfc-progress/server.log\nfc-progress/catalog.log" }
       - name: Open an issue on nightly failure
         if: failure() && github.event_name == 'schedule'
         run: gh issue create --title "Nightly failed $(date -u +%F)" --body "See run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

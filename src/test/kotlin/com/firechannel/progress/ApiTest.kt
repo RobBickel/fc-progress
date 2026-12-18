@@ -59,6 +59,14 @@ class ApiTest {
         assertEquals(HttpStatusCode.NotFound, client.get("/v1/progress/series/nope/next") { bearerAuth(t) }.status)
     }
 
+    @Test fun `when the catalog can't be reached, next episode says so (503) instead of failing`() = testApplication {
+        application { module(store, tokens, { throw java.net.ConnectException("Connection refused") }, clock) }
+        val t = register()
+        val res = client.get("/v1/progress/series/fargo/next") { bearerAuth(t) }
+        assertEquals(HttpStatusCode.ServiceUnavailable, res.status)
+        assertTrue(res.bodyAsText().contains("catalog_unavailable"))
+    }
+
     @Test fun `a viewer can delete their whole history`() = testApplication {
         app()
         val t = register()

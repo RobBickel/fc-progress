@@ -1,0 +1,354 @@
+{
+  "info": {
+    "name": "fc-progress contract (fc-contracts openapi/progress.yaml)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base",
+      "value": "http://localhost:8096"
+    }
+  ],
+  "item": [
+    {
+      "name": "register a device",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{base}}/v1/devices",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "devices"
+          ]
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('201 with a token', () => { pm.response.to.have.status(201); pm.expect(pm.response.json().token).to.be.a('string'); pm.collectionVariables.set('token', pm.response.json().token); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "progress needs a token",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base}}/v1/progress/newman-title",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "progress",
+            "newman-title"
+          ]
+        },
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('401 problem', () => { pm.response.to.have.status(401); pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "never watched is 404",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base}}/v1/progress/newman-title",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "progress",
+            "newman-title"
+          ]
+        },
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "save a position",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{base}}/v1/progress/newman-title",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "progress",
+            "newman-title"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"positionSec\":312.5,\"durationSec\":888}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "read it back",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base}}/v1/progress/newman-title",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "progress",
+            "newman-title"
+          ]
+        },
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Progress', () => { pm.response.to.have.status(200); const p = pm.response.json(); pm.expect(p).to.include.all.keys(['titleId','positionSec','durationSec','finished','updatedAt']); pm.expect(p.positionSec).to.eql(312.5); pm.expect(p.finished).to.eql(false); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a bad report is 400",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{base}}/v1/progress/newman-title",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "progress",
+            "newman-title"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"positionSec\":-1,\"durationSec\":888}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "unknown series is 404",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base}}/v1/progress/series/no-such-series/next",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "progress",
+            "series",
+            "no-such-series",
+            "next"
+          ]
+        },
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "delete everything",
+      "request": {
+        "method": "DELETE",
+        "url": {
+          "raw": "{{base}}/v1/progress",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "progress"
+          ]
+        },
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('204', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "gone",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base}}/v1/progress/newman-title",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "progress",
+            "newman-title"
+          ]
+        },
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

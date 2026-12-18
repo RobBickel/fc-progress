@@ -1,0 +1,10 @@
+.gradle/
+build/
+.idea/
+.DS_Store
+reports/
+.env
+.env.*
+!.env.example
+storage/
+origin/

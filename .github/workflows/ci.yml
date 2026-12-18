@@ -1,0 +1,48 @@
+name: ci
+on:
+  pull_request: { branches: [main] }
+  push: { branches: [main] }
+  schedule: [{ cron: "0 7 * * *" }]   # nightly: longer load run
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: progress, POSTGRES_PASSWORD: ci-only, POSTGRES_DB: progress }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U progress" --health-interval 2s --health-timeout 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 22 }
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: 1. Compile
+        run: ./gradlew compileKotlin compileTestKotlin
+      - name: 2. Unit + integration (Postgres via Testcontainers)
+        run: ./gradlew test buildFatJar
+      - name: Start fc-progress (fat jar, real Postgres)
+        run: |
+          PROGRESS_ENV=dev PROGRESS_REGISTRATIONS_PER_MINUTE=100000 PROGRESS_DB_URL=jdbc:postgresql://localhost:5432/progress \
+            PROGRESS_DB_USER=progress PROGRESS_DB_PASSWORD=ci-only java -jar build/libs/fc-progress-all.jar > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf localhost:8096/health && break; sleep 1; done
+      - name: 3. Contract (Newman against openapi/progress.yaml)
+        run: npx --yes newman@6.2.1 run postman/fc-progress.postman_collection.json --reporters cli,junit --reporter-junit-export reports/newman.xml
+      - name: 4. E2E
+        run: echo "Client E2E for resume runs on a Roku TV (fc-roku npm run e2e:progress) against this service."
+      - uses: grafana/setup-k6-action@v1
+      - name: 5. Load smoke (thresholds are pass/fail)
+        if: github.event_name != 'schedule'
+        run: k6 run -e DURATION=30s --summary-export reports/k6-smoke.json load/progress.js
+      - name: 5. Nightly load (10 min)
+        if: github.event_name == 'schedule'
+        run: k6 run -e DURATION=10m --summary-export reports/k6-nightly.json load/progress.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: reports, path: "reports/\nbuild/test-results/\nserver.log" }
+      - name: Open an issue on nightly failure
+        if: failure() && github.event_name == 'schedule'
+        run: gh issue create --title "Nightly failed $(date -u +%F)" --body "See run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        env: { GH_TOKEN: "${{ github.token }}" }
